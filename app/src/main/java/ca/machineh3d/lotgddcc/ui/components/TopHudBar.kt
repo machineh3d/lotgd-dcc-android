@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Group
@@ -64,6 +65,7 @@ fun TopHudBar(
     mail: MailState,
     friendsOnline: Int,
     friendsPending: Int,
+    scavengingTurns: String? = null,
     nextNewDaySeconds: Int,
     secondsPerGameDay: Int,
     pulseTrainIndicator: Boolean,
@@ -73,6 +75,7 @@ fun TopHudBar(
     onOpenSettings: () -> Unit,
     onTapHpBar: () -> Unit,
     onTapXpBar: () -> Unit,
+    onTapScavenge: () -> Unit = onOpenStats,
     onLogout: () -> Unit,
 ) {
     Surface(
@@ -431,6 +434,15 @@ fun TopHudBar(
                         tint = DccColors.Cyan,
                         contentDescription = "Stamina"
                     )
+                    if (!scavengingTurns.isNullOrBlank()) {
+                        HudMetricPill(
+                            icon = Icons.Filled.Build,
+                            value = scavengingTurns,
+                            tint = DccColors.Emerald,
+                            contentDescription = "Scavenging Turns",
+                            onClick = onTapScavenge,
+                        )
+                    }
                     HudMetricPill(
                         icon = Icons.Filled.MonetizationOn,
                         value = formatCompact(player.gold),
@@ -455,12 +467,14 @@ private fun HudMetricPill(
     value: String,
     tint: Color,
     contentDescription: String,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(DccColors.SurfaceVariant)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 5.dp, vertical = 4.dp)
     ) {
         Icon(

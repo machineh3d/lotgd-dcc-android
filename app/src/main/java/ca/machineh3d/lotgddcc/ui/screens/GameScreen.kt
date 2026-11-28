@@ -345,12 +345,22 @@ fun GameScreen(
             containerColor = DccColors.Background,
             topBar = {
                 Column {
+                    val scavengingTurns = remember(page.charStats) {
+                        page.charStats
+                            .flatMap { it.items }
+                            .firstOrNull { it.label.contains("scaveng", ignoreCase = true) }
+                            ?.value
+                            ?.let { raw ->
+                                Regex("""(\d+)""").find(raw)?.groupValues?.getOrNull(1)
+                            }
+                    }
                     TopHudBar(
                         title = page.title,
                         player = page.player,
                         mail = page.mail,
                         friendsOnline = friendsOnlineCount,
                         friendsPending = friendsPendingCount,
+                        scavengingTurns = scavengingTurns,
                         nextNewDaySeconds = remember(page.charStats, page.nextNewDaySeconds) {
                             val fromStats = page.charStats
                                 .flatMap { it.items }
@@ -401,6 +411,17 @@ fun GameScreen(
                                 player.experience >= player.expNextLevel
                             if (ready && trainerLink != null) {
                                 onNavigate(trainerLink.url)
+                            } else {
+                                onToggleStatsSheet(true)
+                            }
+                        },
+                        onTapScavenge = {
+                            val scavengeLink = allNavItems.firstOrNull {
+                                it.url.contains("dcccrafter", ignoreCase = true) ||
+                                    it.label.contains("scaveng", ignoreCase = true)
+                            }
+                            if (scavengeLink != null) {
+                                onNavigate(scavengeLink.url)
                             } else {
                                 onToggleStatsSheet(true)
                             }

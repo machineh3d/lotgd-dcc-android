@@ -85,7 +85,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var lastFailedUrl: String? = null
     private var lastFailedForm: Pair<GameForm, Map<String, String>>? = null
     private var pendingOpenMailOnResume: Boolean = false
-    private var pendingOpenFriendsAfterHub: Boolean = false
+    private var pendingFriendsHopsRemaining: Int = 0
 
     private var prevGold: Int? = null
     private var prevXp: Int? = null
@@ -598,15 +598,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     updateSessionTelemetry(resp)
                     syncFriendsCountsFromPage(resp)
                 }
-                if (pendingOpenFriendsAfterHub && !loggedOut) {
-                    pendingOpenFriendsAfterHub = false
-                    val friendsUrl = resp.navGroups.flatMap { it.items }
-                        .firstOrNull { it.url.contains("dccfriends", ignoreCase = true) }?.url
+                if (pendingFriendsHopsRemaining > 0 && !loggedOut) {
+                    val navItems = resp.navGroups.flatMap { it.items }
+                    val friendsUrl = navItems.firstOrNull {
+                        it.url.contains("dccfriends", ignoreCase = true) && !it.url.contains("op=add", ignoreCase = true)
+                    }?.url
                     if (!friendsUrl.isNullOrBlank()) {
+                        pendingFriendsHopsRemaining = 0
                         _uiState.update { it.copy(isLoading = false, page = resp) }
                         navigate(friendsUrl)
                         return@launch
                     }
+                    val infoDistrictUrl = navItems.firstOrNull { item ->
+                        item.url.contains("dcchubs", ignoreCase = true) && (
+                            item.url.contains("info", ignoreCase = true) ||
+                                item.url.contains("broadcast", ignoreCase = true) ||
+                                item.label.contains("broadcast", ignoreCase = true) ||
+                                item.label.contains("crawler info", ignoreCase = true)
+                            )
+                    }?.url
+                    if (!infoDistrictUrl.isNullOrBlank() && pendingFriendsHopsRemaining > 1) {
+                        pendingFriendsHopsRemaining -= 1
+                        _uiState.update { it.copy(isLoading = false, page = resp) }
+                        navigate(infoDistrictUrl)
+                        return@launch
+                    }
+                    pendingFriendsHopsRemaining = 0
                 }
                 _uiState.update {
                     it.copy(
@@ -757,7 +774,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.url.contains("dccfriends", ignoreCase = true) && !it.url.contains("op=add", ignoreCase = true)
         }
         if (directFriends != null) {
-            pendingOpenFriendsAfterHub = false
+            pendingFriendsHopsRemaining = 0
             navigate(directFriends.url)
             return null
         }
@@ -773,12 +790,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return "Finish combat first to open Squad & Friends."
         }
 
-        // 4. Smart 2-step jump via Safe Room so we never hit badnav
+        // 4. If in Safe Room with dcchubs active, hop via Broadcast & Crawler Info district
+        val infoDistrict = allNavs.firstOrNull { item ->
+            item.url.contains("dcchubs", ignoreCase = true) && (
+                item.url.contains("info", ignoreCase = true) ||
+                    item.url.contains("broadcast", ignoreCase = true) ||
+                    item.label.contains("broadcast", ignoreCase = true) ||
+                    item.label.contains("crawler info", ignoreCase = true)
+                )
+        }
+        if (infoDistrict != null) {
+            pendingFriendsHopsRemaining = 1
+            navigate(infoDistrict.url)
+            return null
+        }
+
+        // 5. Smart jump via Safe Room (and Broadcast & Info district if dcchubs is active)
         val hubLink = allNavs.firstOrNull {
             it.url.contains("village.php", ignoreCase = true)
         }
         if (hubLink != null) {
-            pendingOpenFriendsAfterHub = true
+            pendingFriendsHopsRemaining = 2
             navigate(hubLink.url)
             return null
         }

@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
@@ -69,7 +71,7 @@ private fun compactButtonLabel(raw: String): String {
     }
 }
 
-private enum class HubSheetTab { SHOPS, SAFE_ROOM, MENU }
+private enum class HubSheetTab { SHOPS, SAFE_ROOM, MENU, DISTRICTS, HUB_MENU }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -239,13 +241,18 @@ fun ActionDeck(
                 return@Column
             }
 
-            // 2. Safe Room Hub Mode: sleek 4-tab bottom bar
+            // 2. Safe Room Hub Mode: sleek 4-tab bottom bar (auto-adapts to dcchubs District Concourses)
             val allHubItems = navGroups.flatMap { it.items }
             val corridorsItem = allHubItems.firstOrNull {
                 it.url.startsWith("forest.php", ignoreCase = true) ||
                     it.url.contains("/forest.php", ignoreCase = true)
             }
-            if (corridorsItem != null && (pageType == "village" || allHubItems.size >= 12)) {
+            val hasDistrictHubs = allHubItems.any { it.url.contains("dcchubs", ignoreCase = true) }
+            val scavengeItem = allHubItems.firstOrNull {
+                it.url.contains("dcccrafter", ignoreCase = true) ||
+                    it.label.contains("scaveng", ignoreCase = true)
+            }
+            if (corridorsItem != null && (pageType == "village" || hasDistrictHubs || allHubItems.size >= 12)) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -259,30 +266,68 @@ fun ActionDeck(
                         onClick = { onNavigate(corridorsItem.url) },
                         modifier = Modifier.weight(1f)
                     )
-                    HubBarTab(
-                        icon = Icons.Filled.Storefront,
-                        label = "Shops",
-                        tint = DccColors.Gold,
-                        enabled = enabled,
-                        onClick = { activeHubSheet = HubSheetTab.SHOPS },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HubBarTab(
-                        icon = Icons.Filled.Home,
-                        label = "Safe Room",
-                        tint = DccColors.Emerald,
-                        enabled = enabled,
-                        onClick = { activeHubSheet = HubSheetTab.SAFE_ROOM },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HubBarTab(
-                        icon = Icons.Filled.Menu,
-                        label = "Menu",
-                        tint = DccColors.Cyan,
-                        enabled = enabled,
-                        onClick = { activeHubSheet = HubSheetTab.MENU },
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (hasDistrictHubs) {
+                        if (scavengeItem != null) {
+                            HubBarTab(
+                                icon = Icons.Filled.Build,
+                                label = "Scavenge",
+                                tint = DccColors.Emerald,
+                                enabled = enabled,
+                                onClick = { onNavigate(scavengeItem.url) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            HubBarTab(
+                                icon = Icons.Filled.Home,
+                                label = "Safe Room",
+                                tint = DccColors.Emerald,
+                                enabled = enabled,
+                                onClick = { activeHubSheet = HubSheetTab.HUB_MENU },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        HubBarTab(
+                            icon = Icons.Filled.GridView,
+                            label = "Districts",
+                            tint = DccColors.Gold,
+                            enabled = enabled,
+                            onClick = { activeHubSheet = HubSheetTab.DISTRICTS },
+                            modifier = Modifier.weight(1f)
+                        )
+                        HubBarTab(
+                            icon = Icons.Filled.Menu,
+                            label = "Menu",
+                            tint = DccColors.Cyan,
+                            enabled = enabled,
+                            onClick = { activeHubSheet = HubSheetTab.HUB_MENU },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        HubBarTab(
+                            icon = Icons.Filled.Storefront,
+                            label = "Shops",
+                            tint = DccColors.Gold,
+                            enabled = enabled,
+                            onClick = { activeHubSheet = HubSheetTab.SHOPS },
+                            modifier = Modifier.weight(1f)
+                        )
+                        HubBarTab(
+                            icon = Icons.Filled.Home,
+                            label = "Safe Room",
+                            tint = DccColors.Emerald,
+                            enabled = enabled,
+                            onClick = { activeHubSheet = HubSheetTab.SAFE_ROOM },
+                            modifier = Modifier.weight(1f)
+                        )
+                        HubBarTab(
+                            icon = Icons.Filled.Menu,
+                            label = "Menu",
+                            tint = DccColors.Cyan,
+                            enabled = enabled,
+                            onClick = { activeHubSheet = HubSheetTab.MENU },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 return@Column
             }
@@ -678,6 +723,20 @@ private fun partitionHubGroups(
     }
 
     return when (tab) {
+        HubSheetTab.DISTRICTS -> {
+            val districtGroups = navGroups.mapNotNull { g ->
+                val items = g.items.filter { it.url.contains("dcchubs", ignoreCase = true) }
+                if (items.isEmpty()) null else g.copy(items = items)
+            }
+            "Safe Room Districts" to districtGroups.ifEmpty { navGroups }
+        }
+        HubSheetTab.HUB_MENU -> {
+            val nonDistrict = navGroups.mapNotNull { g ->
+                val items = g.items.filterNot { it.url.contains("dcchubs", ignoreCase = true) }
+                if (items.isEmpty()) null else g.copy(items = items)
+            }
+            "Safe Room & Account" to nonDistrict.ifEmpty { navGroups }
+        }
         HubSheetTab.SHOPS -> "Shops & Training" to navGroups.filter { isShopGroup(it) }
         HubSheetTab.SAFE_ROOM -> "Safe Room & Dungeon" to navGroups.filter { !isShopGroup(it) && isSafeRoomGroup(it) }
         HubSheetTab.MENU -> {
@@ -703,21 +762,45 @@ fun InlineChoiceDeck(
 ) {
     if (badnav || pageType == "combat") return
     val allItems = remember(navGroups) { navGroups.flatMap { it.items } }
-    if (allItems.size !in 3..14) return
+    if (allItems.size !in 3..18) return
 
     val hasCorridorsHub = allItems.any {
         it.url.startsWith("forest.php", ignoreCase = true) ||
             it.url.contains("/forest.php", ignoreCase = true)
     }
-    if (hasCorridorsHub && (pageType == "village" || allItems.size >= 12)) return
+    val hasDistrictHubs = allItems.any { it.url.contains("dcchubs", ignoreCase = true) }
+    if (hasCorridorsHub && (pageType == "village" || hasDistrictHubs || allItems.size >= 12)) return
     if (allItems.any { isHuntSearchLink(it) }) return
 
     val choiceItems = allItems.filterNot { isReturnLink(it) }
     if (choiceItems.size < 2) return
 
+    val isMordecaiHandbook = allItems.any { it.url.contains("dcctutor", ignoreCase = true) }
+    val isScavengeOrForge = allItems.any { it.url.contains("dcccrafter", ignoreCase = true) }
+    val isSyndicateMarket = allItems.any { it.url.contains("dccmarket", ignoreCase = true) }
+    val isDistrictConcourse = navGroups.any {
+        val h = it.header.lowercase()
+        h.contains("district") || h.contains("concourse") || h.contains("lounge") ||
+            h.contains("broadcast") || h.contains("boss gates")
+    } || (choiceItems.size >= 4 && allItems.any { it.url.contains("village.php", ignoreCase = true) } &&
+        choiceItems.any { it.url.contains("runmodule.php", ignoreCase = true) })
+
+    val deckAccent = when {
+        isScavengeOrForge || isMordecaiHandbook -> DccColors.Emerald
+        isDistrictConcourse -> DccColors.Gold
+        else -> DccColors.Cyan
+    }
+    val deckTitle = when {
+        isMordecaiHandbook -> "SURVIVAL HANDBOOK (${choiceItems.size})"
+        isScavengeOrForge -> "SCAVENGING & FORGE (${choiceItems.size})"
+        isSyndicateMarket -> "SYNDICATE EXCHANGE (${choiceItems.size})"
+        isDistrictConcourse -> "DISTRICT DESTINATIONS (${choiceItems.size})"
+        else -> "CHOOSE AN OPTION (${choiceItems.size})"
+    }
+
     Surface(
         color = DccColors.Surface,
-        border = BorderStroke(1.dp, DccColors.Cyan.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, deckAccent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -725,14 +808,9 @@ fun InlineChoiceDeck(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(12.dp)
         ) {
-            val isMordecaiHandbook = allItems.any { it.url.contains("dcctutor", ignoreCase = true) }
             Text(
-                text = if (isMordecaiHandbook) {
-                    "SURVIVAL HANDBOOK (${choiceItems.size})"
-                } else {
-                    "CHOOSE AN OPTION (${choiceItems.size})"
-                },
-                color = if (isMordecaiHandbook) DccColors.Emerald else DccColors.Cyan,
+                text = deckTitle,
+                color = deckAccent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.1.sp,
